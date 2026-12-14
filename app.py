@@ -66,18 +66,41 @@ def get_supabase():
 sb = get_supabase()
 
 
+def records_df(rows):
+    """DataFrame whose blank cells are None. pandas 3 would otherwise turn a
+    missing text value into NaN, which counts as True in `if value:` checks."""
+    df = pd.DataFrame(rows)
+    return df.astype(object).where(df.notna(), None)
+
+
 @st.cache_data(ttl=300, show_spinner=False)
 def load_stations():
     rows = (sb.table("asos_stations").select("*").eq("active", True)
             .order("sort_order").execute().data) or []
-    return pd.DataFrame(rows)
+    return records_df(rows)
 
 
 @st.cache_data(ttl=55, show_spinner=False)
 def load_latest():
     rows = sb.table("asos_latest").select("*").execute().data or []
-    return pd.DataFrame(rows)
+    return records_df(rows)def records_df(rows):
+    """DataFrame whose blank cells are None. pandas 3 would otherwise turn a
+    missing text value into NaN, which counts as True in `if value:` checks."""
+    df = pd.DataFrame(rows)
+    return df.astype(object).where(df.notna(), None)
 
+
+@st.cache_data(ttl=300, show_spinner=False)
+def load_stations():
+    rows = (sb.table("asos_stations").select("*").eq("active", True)
+            .order("sort_order").execute().data) or []
+    return records_df(rows)
+
+
+@st.cache_data(ttl=55, show_spinner=False)
+def load_latest():
+    rows = sb.table("asos_latest").select("*").execute().data or []
+    return records_df(rows)
 
 @st.cache_data(ttl=55, show_spinner=False)
 def load_last_run():
