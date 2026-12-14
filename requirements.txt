@@ -1,6 +1,0 @@
-streamlit>=1.50
-pandas>=2.1
-requests
-supabase
-plotly
-streamlit-autorefresh
