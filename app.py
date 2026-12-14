@@ -32,6 +32,11 @@ st_autorefresh(interval=60_000, key="datarefresh")  # re-read Supabase every 60 
 
 AWC_API = "https://aviationweather.gov/api/data"
 HTTP_HEADERS = {"User-Agent": "tsa-observation-monitor (streamlit)"}
+# Page sections. TAF airports are always listed in this order; every other
+# active station goes under "Other Airports", ordered by sort_order in Supabase.
+TAF_AIRPORTS = ["KTUL", "KRVS", "KROG", "KXNA", "KFSM", "KFYV", "KBVO", "KMLC"]
+SECTIONS = ["TAF Airports", "Other Airports"]
+
 STALE_MINUTES = 75          # age shown in red after this
 NOT_REPORTING_HOURS = 3     # rows older than this move to "Not reporting"
 
@@ -40,12 +45,12 @@ COLUMNS = [
     "Temp (°F)", "Dew Pt (°F)", "RH (%)",
     "Wind Dir", "Wind (kt)", "Gust (kt)", "Vis (mi)",
     "Weather", "Sky", "Ceiling (ft)",
-    "Altimeter/3 Hr Change (inHg)", "Pcp 1h (in)",
+    "Press/3 Hr Δ (inHg)", "1h Pcp (in)",
     "Camera",
 ]
 NUMBER_FORMATS = {
     "Temp (°F)": "{:.0f}", "Dew Pt (°F)": "{:.0f}", "RH (%)": "{:.0f}",
-    "Ceiling (ft)": "{:,.0f}", "Pcp 1h (in)": "{:.2f}", "Age (min)": "{:.0f}",
+    "Ceiling (ft)": "{:,.0f}", "1h Pcp (in)": "{:.2f}", "Age (min)": "{:.0f}",
 }
 
 
@@ -160,8 +165,8 @@ def table_row(meta, d):
         "Weather": d["wx"],
         "Sky": d["sky"],
         "Ceiling (ft)": d["ceiling"],
-        "Altimeter/3 Hr Change (inHg)": U.altimeter_with_change(d["altim"], d["tend_label"]),
-        "Pcp 1h (in)": d["precip"],
+        "Press/3 Hr Δ (inHg)": U.altimeter_with_change(d["altim"], d["tend_label"]),
+        "1h Pcp (in)": d["precip"],
         "Camera": "📷 View" if meta.get("camera_url") else "🔎 Find",
     }
 
@@ -214,8 +219,24 @@ def style_table(df):
             .format(fmt, na_rep="")
             .map(_style_cat, subset=["Cat"])
             .map(_style_age, subset=["Age (min)"])
-            .map(_style_tend, subset=["Altimeter/3 Hr Change (inHg)"])
+            .map(_style_tend, subset=["Press/3 Hr Δ (inHg)"])
             .map(_style_wx, subset=["Weather"]))
+
+
+WX_CHAR_PX = 7.4       # approx. width of one character in the table font
+WX_MAX_PX = 380        # beyond this the Weather text goes to a second line
+ONE_LINE_ROW_PX = 35
+TWO_LINE_ROW_PX = 54
+
+
+def weather_layout(texts):
+    """Column width (px) and row height for the Weather column, from the
+    longest text currently in the table."""
+    longest = max((len(t) for t in texts if isinstance(t, str)), default=0)
+    needed = int(longest * WX_CHAR_PX) + 28
+    width = max(90, min(needed, WX_MAX_PX))
+    row_height = TWO_LINE_ROW_PX if needed > WX_MAX_PX else ONE_LINE_ROW_PX
+    return width, row_height
 
 
 # ---------------------------------------------------------------------------
@@ -311,8 +332,8 @@ CHART_SPECS = {
     "Wind Dir":         [("wdir_deg", "Wind Direction", "°", "#4fc3f7")],
     "Vis (mi)":         [("vis", "Visibility", "mi", "#26c6da")],
     "Ceiling (ft)":     [("ceiling", "Ceiling", "ft", "#ffa726")],
-    "Altimeter/3 Hr Change (inHg)": [("altim", "Altimeter", "inHg", "#7e57c2")],
-    "Pcp 1h (in)":      [("precip", "Hourly Precip", "in", "#29b6f6")],
+    "Press/3 Hr Δ (inHg)": [("altim", "Altimeter", "inHg", "#7e57c2")],
+    "1h Pcp (in)":      [("precip", "Hourly Precip", "in", "#29b6f6")],
 }
 TEXT_COLUMNS = {"Weather": "wx_code", "Sky": "sky", "Cat": "cat", "Type": "type"}
 
@@ -397,7 +418,7 @@ def render_history_panel(meta, column):
                     st.plotly_chart(fig, width="stretch", key=f"chart_{sid}_{column}_{hours}")
             if column == "Ceiling (ft)":
                 st.caption("Gaps in the ceiling line are times with no BKN/OVC/VV layer (no ceiling).")
-            if column == "Altimeter/3 Hr Change (inHg)":
+            if column == "Press/3 Hr Δ (inHg)":
                 st.caption("The 3 hr change is the altimeter change from the report closest to 3 hours earlier. "
                            "⇈/⇊ = change of 0.06 inHg or more within an hour (PRESRR/PRESFR criterion).")
         else:
@@ -467,35 +488,47 @@ if records:
         vals = [(r["d"][key], r) for r in records if r["d"][key] is not None]
         return fn(vals, key=lambda x: x[0]) if vals else (None, None)
 
-    hi, hi_r = _pick("temp_f", max)
-    lo, lo_r = _pick("temp_f", min)
+    cig, cig_r = _pick("ceiling", min)
     gust, gust_r = _pick("wgst", max)
     n_ifr = sum(1 for r in records if r["d"]["cat"] in ("IFR", "LIFR"))
     n_wx = sum(1 for r in records if r["d"]["wx"])
-    c1, c2, c3, c4, c5 = st.columns(5)
+    c1, c2, c3, c4 = st.columns(4)
     def _at(r):
         return f" — {r['meta']['station_id']}" if r else ""
 
-    c1.metric("Warmest" + _at(hi_r), f"{hi:.0f}°F" if hi is not None else "—")
-    c2.metric("Coldest" + _at(lo_r), f"{lo:.0f}°F" if lo is not None else "—")
-    c3.metric("Peak gust" + _at(gust_r), f"{gust:.0f} kt" if gust is not None else "None")
-    c4.metric("Sites IFR/LIFR", f"{n_ifr} of {len(records)}")
-    c5.metric("Sites reporting weather", f"{n_wx}")
+    c1.metric("Lowest Ceiling",
+              f"{cig_r['meta']['station_id']} - {cig:,.0f} ft" if cig is not None else "No ceilings")
+    c2.metric("Peak gust" + _at(gust_r), f"{gust:.0f} kt" if gust is not None else "None")
+    c3.metric("Sites IFR/LIFR", f"{n_ifr} of {len(records)}")
+    c4.metric("Sites reporting weather", f"{n_wx}")
 else:
     st.warning("No recent observations yet. If you just ran setup.sql, give the collector a few minutes.")
 
 # --- Region tables -----------------------------------------------------------
-region_order = (stations.groupby("region")["sort_order"].min().sort_values().index.tolist())
+def section_of(station_id):
+    return "TAF Airports" if station_id in TAF_AIRPORTS else "Other Airports"
 
-for region in region_order:
-    reg = [r for r in records if r["meta"]["region"] == region]
+
+def section_sort_key(r):
+    sid = r["meta"]["station_id"]
+    if sid in TAF_AIRPORTS:
+        return (TAF_AIRPORTS.index(sid), 0)
+    return (len(TAF_AIRPORTS), r["meta"].get("sort_order") or 999)
+
+
+for region in SECTIONS:
+    reg = sorted((r for r in records if section_of(r["meta"]["station_id"]) == region),
+                 key=section_sort_key)
     if not reg:
         continue
     st.subheader(region)
     table_df = pd.DataFrame([r["row"] for r in reg], columns=COLUMNS)
+    wx_width, row_height = weather_layout(table_df["Weather"].tolist())
     event = st.dataframe(
         style_table(table_df), hide_index=True, width="stretch",
         key=f"tbl_{region}", on_select="rerun", selection_mode="single-cell",
+        row_height=row_height,
+        column_config={"Weather": st.column_config.TextColumn("Weather", width=wx_width)},
     )
 
     # Which cell is selected in this table right now?
@@ -535,7 +568,7 @@ for region in region_order:
 if not_reporting:
     with st.expander(f"Not reporting in the last {NOT_REPORTING_HOURS} hours ({len(not_reporting)})"):
         st.dataframe(pd.DataFrame([{
-            "Station": m["station_id"], "Name": m["name"], "Region": m["region"],
+            "Station": m["station_id"], "Name": m["name"], "Section": section_of(m["station_id"]),
             "Last ob (CT)": U.fmt_ct(r["obs_time"]) if r else "none in 24 h",
         } for m, r in not_reporting]), hide_index=True)
         st.caption("A site that never shows up may have a different identifier. In the Supabase SQL "
@@ -546,12 +579,9 @@ if not_reporting:
 with st.expander("About these numbers"):
     st.markdown(
         """
-- **Source:** METAR/SPECI reports from the Aviation Weather Center API (aviationweather.gov),
-  stored in Supabase every 5 minutes. Routine ASOS reports are hourly; AWOS sites often report every
-  20 minutes; SPECIs appear within 5 minutes of being sent.
+- **Source:** METAR/SPECI reports from the AWC API, stored in Supabase every 5 minutes. Most ASOS reports are hourly; AWOS sites are 20 minute reports; SPECIs appear within 5 minutes of being sent.
 - **Temperature/dew point** use the precise T-group from remarks when the station sends it.
-- **RH** is calculated from temperature and dew point (Magnus formula).
-- **Altimeter/3 Hr Change** shows the altimeter from the METAR A-group, then the change from the report
+- **Press/3 Hr Δ** shows the altimeter from the METAR A-group, then the change from the report
   closest to 3 hours earlier: ↑ rising, ↓ falling, → steady (±0.01 inHg or less),
   ⇈/⇊ rising/falling rapidly (≥ 0.06 inHg in an hour, or PRESRR/PRESFR in remarks).
   Until 3 hours of history exist, the METAR 5appp group is used when present.
