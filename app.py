@@ -286,6 +286,39 @@ def render_site_panel(meta, latest):
         )
 
 
+def render_hls_player(url):
+    """Live video (.m3u8) player. Uses hls.js; Safari plays HLS natively."""
+    safe = html.escape(url, quote=True)
+    components.html(f"""
+<div style="font-family:sans-serif">
+  <video id="cam" controls autoplay muted playsinline
+         style="width:100%;max-height:520px;background:#000;border-radius:6px"></video>
+  <div id="msg" style="color:#ffb74d;font-size:13px;margin-top:6px"></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+<script>
+  const src = "{safe}";
+  const v = document.getElementById("cam");
+  const msg = document.getElementById("msg");
+  function fail() {{
+    msg.innerHTML = 'The live stream did not load here. <a href="' + src +
+      '" target="_blank" style="color:#90caf9">Open the stream directly</a>.';
+  }}
+  if (window.Hls && Hls.isSupported()) {{
+    const hls = new Hls({{liveSyncDurationCount: 3}});
+    hls.on(Hls.Events.ERROR, (e, d) => {{ if (d.fatal) fail(); }});
+    hls.loadSource(src);
+    hls.attachMedia(v);
+  }} else if (v.canPlayType("application/vnd.apple.mpegurl")) {{
+    v.src = src;
+    v.addEventListener("error", fail);
+  }} else {{
+    fail();
+  }}
+</script>
+""", height=580)
+
+
 def render_camera_panel(meta, latest):
     sid = meta["station_id"]
     url, kind = meta.get("camera_url"), (meta.get("camera_kind") or "image")
@@ -305,6 +338,8 @@ def render_camera_panel(meta, latest):
             elif kind == "iframe":
                 components.iframe(url, height=560, scrolling=True)
                 st.caption(f"If the frame stays blank, the camera site does not allow embedding: [open it directly]({url})")
+            elif kind == "hls":
+                render_hls_player(url)
             elif kind == "youtube":
                 st.video(url)
             else:
@@ -312,7 +347,7 @@ def render_camera_panel(meta, latest):
         else:
             st.info(
                 f"No camera is set up for {sid} yet. To add one, fill `camera_url` and "
-                "`camera_kind` ('image' for a .jpg that refreshes, 'iframe' for a web page, "
+                "`camera_kind` ('hls' for a live .m3u8 video stream, 'image' for a .jpg that refreshes, 'iframe' for a web page, "
                 "'youtube', or 'link') for this row in the **asos_stations** table in Supabase."
             )
 
@@ -579,14 +614,10 @@ if not_reporting:
 with st.expander("About these numbers"):
     st.markdown(
         """
-- **Source:** METAR/SPECI reports from the AWC API, stored in Supabase every 5 minutes. Most ASOS reports are hourly; AWOS sites are 20 minute reports; SPECIs appear within 5 minutes of being sent.
-- **Temperature/dew point** use the precise T-group from remarks when the station sends it.
-- **Press/3 Hr Δ** shows the altimeter from the METAR A-group, then the change from the report
-  closest to 3 hours earlier: ↑ rising, ↓ falling, → steady (±0.01 inHg or less),
-  ⇈/⇊ rising/falling rapidly (≥ 0.06 inHg in an hour, or PRESRR/PRESFR in remarks).
-  Until 3 hours of history exist, the METAR 5appp group is used when present.
-- **Cat** is the flight category from ceiling and visibility: VFR, MVFR (≤3000 ft or ≤5 mi),
-  IFR (<1000 ft or <3 mi), LIFR (<500 ft or <1 mi).
-- **Age** turns red after 75 minutes.
-"""
-    )
+- **Source:** METAR/SPECI reports from the AWC API, stored in Supabase every 5 minutes. Most ASOS reports are hourly; AWOS sites are 20 minute reports; SPECIs appear within 5 minutes of being sent. 
+- **Temperature/dew point** use the precise T-group from remarks when the station sends it. 
+- **Press/3 Hr Δ** shows the altimeter from the METAR A-group, then the change from the report closest to 3 hours earlier: ↑ rising, ↓ falling, → steady (±0.01 inHg or less), ⇈/⇊ rising/falling rapidly (≥ 0.06 inHg in an hour, or PRESRR/PRESFR in remarks).
+Until 3 hours of history exist, the METAR 5appp group is used when present. 
+- **Cat** is the flight category from ceiling and visibility: VFR, MVFR (≤3000 ft or ≤5 mi), IFR (<1000 ft or <3 mi), LIFR (<500 ft or <1 mi). 
+- **Age** turns red after 75 minutes. 
+""" )
