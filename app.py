@@ -349,8 +349,13 @@ def render_camera_panel(meta, latest):
         if url:
             if kind == "image":
                 bust = f"{'&' if '?' in url else '?'}_ts={int(time.time() // 60)}"
-                st.markdown(f'<img src="{html.escape(url + bust)}" style="width:100%;border-radius:6px">',
-                            unsafe_allow_html=True)
+                img = html.escape(url + bust, quote=True)
+                components.html(
+                    f'<img src="{img}" style="width:100%;border-radius:6px" '
+                    'onerror="this.replaceWith(Object.assign(document.createElement(\'div\'),'
+                    '{textContent:\'This camera image is not available right now.\','
+                    'style:\'color:#ffb74d;font-family:sans-serif\'}))">',
+                    height=460)
                 st.caption("Still image, reloaded every minute with the page")
             elif kind == "iframe":
                 components.iframe(url, height=560, scrolling=True)
@@ -360,7 +365,8 @@ def render_camera_panel(meta, latest):
             elif kind == "youtube":
                 st.video(url)
             else:
-                st.link_button("Open camera ↗", url)
+                st.link_button("Open camera site ↗", url)
+                st.caption("This camera can't be shown inside this page; it opens in a new tab.")
         else:
             st.info(
                 f"No camera is set up for {sid} yet. To add one, fill `camera_url` and "
@@ -372,7 +378,6 @@ def render_camera_panel(meta, latest):
         if lat is not None and lon is not None:
             links.insert(0, f"[Webcams near {sid} (Windy)](https://www.windy.com/-Webcams/webcams?{lat:.3f},{lon:.3f},11)")
         st.caption("Find other cameras: " + " · ".join(links))
-
 
 # Variables that get a chart: column -> list of (field, label, unit, color)
 CHART_SPECS = {
