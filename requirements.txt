@@ -1,7 +1,0 @@
-streamlit
-pandas
-requests
-supabase
-matplotlib
-plotly
-streamlit-autorefresh
