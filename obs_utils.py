@@ -310,11 +310,11 @@ def pressure_tendency(altim_now, altim_3h=None, altim_1h=None, pres_tend_mb=None
 
 
 def altimeter_with_change(altim, tend_label):
-    """'30.01 ↓ -0.05' for the combined Altimeter/3 Hr Change column."""
+    """'30.01 / ↓ -0.05' for the combined Altimeter/3 Hr Change column."""
     a = _num(altim)
     if a is None:
         return ""
-    return f"{a:.2f} {tend_label}".strip()
+    return f"{a:.2f} / {tend_label}" if tend_label else f"{a:.2f}"
 
 
 TENDENCY_COLORS = {
