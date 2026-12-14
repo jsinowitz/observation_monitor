@@ -369,11 +369,12 @@ def render_camera_panel(meta, latest):
                 st.caption("This camera can't be shown inside this page; it opens in a new tab.")
         else:
             st.info(
-                f"No camera is set up for {sid} yet. To add one, fill `camera_url` and "
-                "`camera_kind` ('hls' for a live .m3u8 video stream, 'image' for a .jpg that refreshes, 'iframe' for a web page, "
-                "'youtube', or 'link') for this row in the **asos_stations** table in Supabase."
+                f"No camera is set up for {sid} yet."
             )
-
+# #                f"No camera is set up for {sid} yet. To add one, fill `camera_url` and "
+#                 "`camera_kind` ('hls' for a live .m3u8 video stream, 'image' for a .jpg that refreshes, 'iframe' for a web page, "
+#                 "'youtube', or 'link') for this row in the **asos_stations** table in Supabase."
+                
         links = ["[FAA WeatherCams](https://weathercams.faa.gov/)"]
         if lat is not None and lon is not None:
             links.insert(0, f"[Webcams near {sid} (Windy)](https://www.windy.com/-Webcams/webcams?{lat:.3f},{lon:.3f},11)")
